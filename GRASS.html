@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AIT Autonomous Mower Control</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #0f172a; color: #f8fafc; }
+        .glass { background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.1); }
+        .progress-mowed { fill: rgba(34, 197, 94, 0.4); transition: fill 0.3s; }
+        .field-border { stroke: #475569; stroke-width: 2; fill: #1e293b; }
+        .rover-dot { fill: #ef4444; filter: drop-shadow(0 0 8px #ef4444); transition: all 0.1s linear; }
+        .pitch-marking { stroke: rgba(255,255,255,0.2); stroke-width: 1; fill: none; }
+        .active-glow { box-shadow: 0 0 15px rgba(34, 197, 94, 0.3); }
+        
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 10px; }
+    </style>
+</head>
+<body class="min-h-screen overflow-x-hidden">
+
+    <!-- SETUP PAGE -->
+    <div id="setup-page" class="container mx-auto px-6 py-12 min-h-screen flex flex-col justify-center">
+        <div class="max-w-4xl mx-auto text-center mb-12">
+            <h1 class="text-5xl font-bold mb-4 bg-gradient-to-r from-green-400 to-blue-500 bg-clip-text text-transparent">AIT Ground Control</h1>
+            <p class="text-slate-400 text-lg uppercase tracking-widest">Autonomous 100 RPM Mower Interface</p>
+        </div>
+
+        <div class="grid md:grid-cols-2 gap-8 max-w-5xl mx-auto">
+            <!-- Cricket Ground Card -->
+            <div onclick="selectField('cricket')" id="card-cricket" class="glass p-8 rounded-3xl cursor-pointer hover:border-green-500 transition-all border-2 border-transparent group">
+                <div class="h-40 bg-slate-900/50 rounded-xl mb-6 flex items-center justify-center overflow-hidden border border-slate-800">
+                    <svg viewBox="0 0 100 100" class="w-32 h-32 opacity-50 group-hover:opacity-100 transition-opacity">
+                        <ellipse cx="50" cy="50" rx="45" ry="35" class="stroke-green-500 fill-none" stroke-width="1"/>
+                        <rect x="45" y="40" width="10" height="20" class="fill-slate-700"/>
+                    </svg>
+                </div>
+                <h2 class="text-2xl font-bold mb-2">AIT Cricket Ground</h2>
+                <p class="text-slate-400 text-sm">Oval boundary with specific pitch maintenance zones.</p>
+            </div>
+
+            <!-- Football Ground Card -->
+            <div onclick="selectField('football')" id="card-football" class="glass p-8 rounded-3xl cursor-pointer hover:border-blue-500 transition-all border-2 border-transparent group">
+                <div class="h-40 bg-slate-900/50 rounded-xl mb-6 flex items-center justify-center overflow-hidden border border-slate-800">
+                    <svg viewBox="0 0 100 100" class="w-32 h-32 opacity-50 group-hover:opacity-100 transition-opacity">
+                        <rect x="10" y="20" width="80" height="60" class="stroke-blue-500 fill-none" stroke-width="1"/>
+                        <circle cx="50" cy="50" r="10" class="stroke-blue-500 fill-none" stroke-width="1"/>
+                    </svg>
+                </div>
+                <h2 class="text-2xl font-bold mb-2">Football Ground</h2>
+                <p class="text-slate-400 text-sm">Rectangular grid optimized for high-efficiency rows.</p>
+            </div>
+        </div>
+
+        <!-- Dimensions Form -->
+        <div id="dimensions-form" class="mt-12 glass p-8 rounded-3xl max-w-xl mx-auto hidden animate-in fade-in zoom-in duration-300">
+            <h3 class="text-xl font-bold mb-6 text-green-400" id="selected-type-text">Configure Field</h3>
+            <div class="grid grid-cols-2 gap-4 mb-6">
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase mb-2">Length (m)</label>
+                    <input type="number" id="input-length" value="10" class="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 focus:outline-none focus:border-green-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase mb-2">Breadth (m)</label>
+                    <input type="number" id="input-breadth" value="10" class="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 focus:outline-none focus:border-green-500">
+                </div>
+            </div>
+            <button onclick="startMission()" class="w-full bg-green-600 hover:bg-green-500 text-white font-bold py-4 rounded-xl shadow-lg shadow-green-900/40 transition-all flex items-center justify-center gap-2">
+                Launch Mission
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd" d="M10.293 3.293a1 1 0 011.414 0l6 6a1 1 0 010 1.414l-6 6a1 1 0 01-1.414-1.414L14.586 11H3a1 1 0 110-2h11.586l-4.293-4.293a1 1 0 010-1.414z" clip-rule="evenodd" />
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- MONITORING DASHBOARD -->
+    <div id="dashboard-page" class="hidden p-4 lg:p-6 h-screen flex flex-col lg:flex-row gap-6">
+        
+        <!-- Sidebar Stats -->
+        <div class="lg:w-80 flex flex-col gap-4 overflow-y-auto pr-1">
+            <div class="glass p-6 rounded-3xl">
+                <h2 class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-6">System Health</h2>
+                
+                <!-- Battery -->
+                <div class="mb-6">
+                    <div class="flex justify-between mb-2">
+                        <span class="text-sm text-slate-300">Battery</span>
+                        <span id="stat-battery" class="font-mono text-green-400">98%</span>
+                    </div>
+                    <div class="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                        <div id="bar-battery" class="bg-green-500 h-full transition-all duration-1000" style="width: 98%"></div>
+                    </div>
+                </div>
+
+                <!-- Solar Output -->
+                <div class="mb-6">
+                    <div class="flex justify-between mb-2">
+                        <span class="text-sm text-slate-300">Solar Yield</span>
+                        <span id="stat-solar" class="font-mono text-yellow-400">42.5 W</span>
+                    </div>
+                    <div class="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                        <div id="bar-solar" class="bg-yellow-500 h-full transition-all duration-500" style="width: 65%"></div>
+                    </div>
+                    <div class="mt-2 text-[10px] text-green-500 font-bold">GRID FEED: ACTIVE</div>
+                </div>
+
+                <!-- Motor Status -->
+                <div class="mb-6 pt-4 border-t border-slate-700/50">
+                    <div class="flex justify-between mb-2">
+                        <span class="text-sm text-slate-300">Motor Load</span>
+                        <span class="font-mono text-blue-400">100 RPM</span>
+                    </div>
+                    <div class="flex gap-1">
+                        <div class="h-1 flex-1 bg-blue-500 rounded-full"></div>
+                        <div class="h-1 flex-1 bg-blue-500 rounded-full"></div>
+                        <div class="h-1 flex-1 bg-blue-500 rounded-full"></div>
+                        <div class="h-1 flex-1 bg-slate-700 rounded-full"></div>
+                    </div>
+                    <p class="text-[10px] text-slate-500 mt-2 font-mono uppercase">Syncing 4x Johnson Gear Motors</p>
+                </div>
+
+                <div class="space-y-3">
+                    <div class="flex justify-between items-center p-3 bg-slate-900/50 rounded-2xl">
+                        <span class="text-[11px] text-slate-500 font-bold uppercase">Speed</span>
+                        <span class="font-mono text-white text-sm">0.52 m/s</span>
+                    </div>
+                    <div class="flex justify-between items-center p-3 bg-slate-900/50 rounded-2xl">
+                        <span class="text-[11px] text-slate-500 font-bold uppercase">Area</span>
+                        <span id="stat-area" class="font-mono text-white text-sm">0 / 100 m²</span>
+                    </div>
+                    <div class="flex justify-between items-center p-3 bg-blue-500/10 rounded-2xl border border-blue-500/20">
+                        <span class="text-[11px] text-blue-400 font-bold uppercase">Completion</span>
+                        <span id="stat-time" class="font-mono text-blue-400 text-sm">--:--:--</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="glass p-6 rounded-3xl flex-1 flex flex-col">
+                <h2 class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-4">Command Logs</h2>
+                <div class="flex-1 bg-black/30 rounded-2xl p-4 overflow-hidden font-mono text-[10px]">
+                    <div id="status-log" class="space-y-2 text-slate-400 h-48 overflow-y-auto scroll-smooth">
+                        <div class="text-green-500">[SYSTEM] Initialization Success</div>
+                        <div class="text-yellow-500">[POWER] Solar Charging Enabled</div>
+                    </div>
+                </div>
+                <button onclick="location.reload()" class="mt-4 w-full p-3 bg-red-500/10 text-red-400 border border-red-500/20 rounded-xl text-xs font-bold uppercase hover:bg-red-500/20 transition-all">Emergency Abort</button>
+            </div>
+        </div>
+
+        <!-- Field Visualization -->
+        <div class="flex-1 glass rounded-3xl p-4 relative overflow-hidden flex items-center justify-center bg-green-950/5">
+            <div id="field-container" class="w-full h-full flex items-center justify-center relative">
+                <!-- SVG Field Map -->
+                <svg id="field-svg" class="max-w-full max-h-full drop-shadow-2xl">
+                    <!-- Field Base -->
+                    <rect id="svg-field-base" class="field-border" rx="10" />
+                    
+                    <!-- Mowed area group -->
+                    <g id="mowed-paths"></g>
+
+                    <!-- Pitch Markings (AIT Specific) -->
+                    <g id="pitch-markings"></g>
+
+                    <!-- Rover Marker -->
+                    <circle id="rover-marker" r="8" class="rover-dot" />
+                </svg>
+            </div>
+            
+            <div class="absolute top-6 left-6 flex items-center gap-3 glass py-2 px-4 rounded-full border border-white/5">
+                <span class="flex h-2 w-2 relative">
+                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                    <span class="relative inline-flex rounded-full h-2 w-2 bg-green-500"></span>
+                </span>
+                <span class="text-[10px] font-bold tracking-widest text-slate-400">RCV_MODE: LIVE TELEMETRY</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // CONFIGURATION & STATE
+        let fieldData = {
+            type: 'cricket',
+            length: 10,
+            breadth: 10,
+            mowedArea: 0,
+            battery: 98,
+            solar: 45
+        };
+
+        const MOTOR_SPEED_MS = 0.52; // Calculated for 100 RPM
+        const MOW_WIDTH_M = 0.2;     // 20cm
+        
+        let missionActive = false;
+        let rover = { x: 0, y: 0 };
+        let simulationInterval;
+
+        // UI HELPERS
+        function selectField(type) {
+            fieldData.type = type;
+            document.querySelectorAll('[id^="card-"]').forEach(el => el.classList.remove('border-green-500', 'border-blue-500', 'active-glow'));
+            const card = document.getElementById(`card-${type}`);
+            card.classList.add(type === 'cricket' ? 'border-green-500' : 'border-blue-500');
+            card.classList.add('active-glow');
+            
+            document.getElementById('selected-type-text').innerText = type === 'cricket' ? 'AIT Cricket Ground' : 'Football Arena';
+            document.getElementById('dimensions-form').classList.remove('hidden');
+        }
+
+        function log(msg, type='info') {
+            const logEl = document.getElementById('status-log');
+            const div = document.createElement('div');
+            const color = type === 'success' ? 'text-green-500' : (type === 'warn' ? 'text-yellow-500' : 'text-slate-400');
+            div.className = color;
+            div.innerText = `[${new Date().toLocaleTimeString()}] ${msg}`;
+            logEl.prepend(div);
+        }
+
+        // MISSION LOGIC
+        function startMission() {
+            fieldData.length = parseFloat(document.getElementById('input-length').value);
+            fieldData.breadth = parseFloat(document.getElementById('input-breadth').value);
+            
+            document.getElementById('setup-page').classList.add('hidden');
+            document.getElementById('dashboard-page').classList.remove('hidden');
+            
+            initField();
+            missionActive = true;
+            log("Engine check complete. ESC Armed.", "success");
+            log(`Starting snake pattern: ${fieldData.length}m x ${fieldData.breadth}m.`);
+            startSimulation();
+        }
+
+        function initField() {
+            const svg = document.getElementById('field-svg');
+            const base = document.getElementById('svg-field-base');
+            const markings = document.getElementById('pitch-markings');
+            
+            const scale = Math.min(800 / fieldData.length, 800 / fieldData.breadth);
+            const viewW = fieldData.breadth * scale;
+            const viewH = fieldData.length * scale;
+            
+            svg.setAttribute('viewBox', `0 0 ${viewW} ${viewH}`);
+            svg.style.width = viewW + 'px';
+            svg.style.height = viewH + 'px';
+            
+            base.setAttribute('width', viewW);
+            base.setAttribute('height', viewH);
+
+            if(fieldData.type === 'cricket') {
+                const pitch = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+                pitch.setAttribute('x', (viewW/2) - (scale*1.5));
+                pitch.setAttribute('y', (viewH/2) - (scale*10));
+                pitch.setAttribute('width', scale*3);
+                pitch.setAttribute('height', scale*20);
+                pitch.setAttribute('class', 'pitch-marking');
+                markings.appendChild(pitch);
+                
+                const boundary = document.createElementNS("http://www.w3.org/2000/svg", "ellipse");
+                boundary.setAttribute('cx', viewW/2);
+                boundary.setAttribute('cy', viewH/2);
+                boundary.setAttribute('rx', viewW * 0.48);
+                boundary.setAttribute('ry', viewH * 0.48);
+                boundary.setAttribute('class', 'pitch-marking');
+                markings.appendChild(boundary);
+            } else {
+                // Football markings
+                const centerCircle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+                centerCircle.setAttribute('cx', viewW/2);
+                centerCircle.setAttribute('cy', viewH/2);
+                centerCircle.setAttribute('r', viewW * 0.1);
+                centerCircle.setAttribute('class', 'pitch-marking');
+                markings.appendChild(centerCircle);
+                
+                const midLine = document.createElementNS("http://www.w3.org/2000/svg", "line");
+                midLine.setAttribute('x1', 0); midLine.setAttribute('y1', viewH/2);
+                midLine.setAttribute('x2', viewW); midLine.setAttribute('y2', viewH/2);
+                midLine.setAttribute('class', 'pitch-marking');
+                markings.appendChild(midLine);
+            }
+
+            // Start at Bottom Right
+            rover.x = viewW;
+            rover.y = viewH;
+            updateRoverUI();
+        }
+
+        function startSimulation() {
+            const scale = Math.min(800 / fieldData.length, 800 / fieldData.breadth);
+            const viewW = fieldData.breadth * scale;
+            const viewH = fieldData.length * scale;
+            
+            // Sim speed relative to real 100 RPM speed
+            const step = (MOTOR_SPEED_MS * scale) / 20; 
+            const shiftVal = (MOW_WIDTH_M * scale);
+            
+            let state = 'UP';
+            let currentX = viewW;
+            let currentY = viewH;
+
+            simulationInterval = setInterval(() => {
+                if(!missionActive) return;
+
+                if(state === 'UP') {
+                    currentY -= step;
+                    if(currentY <= 0) { 
+                        state = 'SHIFT'; 
+                        rover.nextState = 'DOWN';
+                        rover.targetX = currentX - shiftVal;
+                        log("End of row reached. Shifting left...", "warn");
+                    }
+                } else if(state === 'DOWN') {
+                    currentY += step;
+                    if(currentY >= viewH) { 
+                        state = 'SHIFT'; 
+                        rover.nextState = 'UP';
+                        rover.targetX = currentX - shiftVal;
+                        log("End of row reached. Shifting left...", "warn");
+                    }
+                } else if(state === 'SHIFT') {
+                    currentX -= 1; // Animation speed for shift
+                    if(currentX <= rover.targetX) {
+                        state = rover.nextState;
+                        if(currentX < 0) {
+                            missionActive = false;
+                            log("MISSION COMPLETE. Field fully mowed.", "success");
+                            clearInterval(simulationInterval);
+                        }
+                    }
+                }
+
+                rover.x = currentX;
+                rover.y = currentY;
+                
+                addMowedPoint(currentX, currentY, scale);
+                updateRoverUI();
+                updateStats();
+            }, 50);
+        }
+
+        function addMowedPoint(x, y, scale) {
+            const g = document.getElementById('mowed-paths');
+            const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+            const w = MOW_WIDTH_M * scale * 1.5;
+            rect.setAttribute('x', x - w/2);
+            rect.setAttribute('y', y - w/2);
+            rect.setAttribute('width', w);
+            rect.setAttribute('height', w);
+            rect.setAttribute('class', 'progress-mowed');
+            g.appendChild(rect);
+            
+            // Increment area mowed
+            // Each 50ms tick covers (Speed * 0.05s * Width)
+            fieldData.mowedArea += (MOTOR_SPEED_MS * 0.05 * MOW_WIDTH_M);
+        }
+
+        function updateRoverUI() {
+            const dot = document.getElementById('rover-marker');
+            dot.setAttribute('cx', rover.x);
+            dot.setAttribute('cy', rover.y);
+        }
+
+        function updateStats() {
+            // Battery depletion
+            fieldData.battery -= 0.0001;
+            document.getElementById('stat-battery').innerText = Math.max(0, Math.floor(fieldData.battery)) + '%';
+            document.getElementById('bar-battery').style.width = fieldData.battery + '%';
+
+            // Solar fluctuation
+            const noise = (Math.random() - 0.5) * 4;
+            fieldData.solar = 42.5 + noise;
+            document.getElementById('stat-solar').innerText = fieldData.solar.toFixed(1) + ' W';
+            document.getElementById('bar-solar').style.width = (fieldData.solar/60 * 100) + '%';
+
+            // Area calc
+            const totalArea = fieldData.length * fieldData.breadth;
+            const displayedArea = Math.min(totalArea, fieldData.mowedArea.toFixed(1));
+            document.getElementById('stat-area').innerText = `${displayedArea} / ${totalArea} m²`;
+
+            // Completion Time calc
+            const remainingArea = totalArea - fieldData.mowedArea;
+            const areaPerSecond = MOTOR_SPEED_MS * MOW_WIDTH_M;
+            const timeSeconds = Math.max(0, remainingArea / areaPerSecond);
+            
+            const h = Math.floor(timeSeconds / 3600);
+            const m = Math.floor((timeSeconds % 3600) / 60);
+            const s = Math.floor(timeSeconds % 60);
+            document.getElementById('stat-time').innerText = 
+                `${h.toString().padStart(2,'0')}:${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`;
+        }
+    </script>
+</body>
+</html>
